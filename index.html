@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原っぱ地雷さがし</title>
+<meta name="claude:search" content="マインスイーパー風の地雷さがしパズルゲーム。草のマスを開けて数字を手がかりに地雷の位置を推理し、旗を立てながら全部の安全なマスを開けるとクリア。木枠の盤面に緑の草地と土色のマス、赤い旗が並ぶ明るい見た目で、初級・中級・上級の3段階とベストタイム記録があります。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a cheerful little game
+   IDEA a wooden toy board set in a meadow, tiles are turf you lift to find soil below
+   PICTURE the board itself, large, framed in wood, opening mid-play
+   COLOUR meadow green ground, turf green tiles, soil sand, wood brown frame, red flags
+   TYPE M PLUS Rounded 1c 800 + 500
+   LAYOUT title and status bar on top, board under it centred; phone: same stack, board scrolls sideways when wide */
+:root{color-scheme:light dark;--bg:light-dark(#9fd36b,#16261a);--ink:light-dark(#1d2b12,#eef6e4);--wood:light-dark(#9a5f2c,#5e3a1e);--wood2:light-dark(#c98a4b,#7d5230);--turf:light-dark(#5cb340,#3d7f33);--turf2:light-dark(#79cc57,#4f9a40);--soil:light-dark(#f2deb0,#d9c08d);--soil2:light-dark(#e3c88f,#c7a970);--panel:light-dark(#fffbe8,#223523);--red:#e0302a}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,40px) max(16px,4vw)}
+h1{font-weight:800;font-size:clamp(30px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px}
+.sub{margin:0 0 18px;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.lv{display:flex;background:var(--panel);border-radius:14px;padding:4px;gap:4px}
+button{font:inherit;font-weight:800;min-height:44px;padding:0 16px;border-radius:11px;border:0;cursor:pointer;color:var(--ink);background:transparent}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.lv button[aria-pressed=true]{background:var(--wood2);color:#fff}
+.stat{display:flex;gap:8px;align-items:center;background:var(--panel);border-radius:14px;padding:0 14px;min-height:52px;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat svg{width:22px;height:22px}
+.tool{background:var(--panel);border-radius:14px;min-height:52px}
+#mode[aria-pressed=true]{background:var(--red);color:#fff}
+#face{font-size:15px}
+.scroll{overflow-x:auto;padding-bottom:6px}
+.frame{display:inline-block;background:linear-gradient(var(--wood2),var(--wood));padding:12px;border-radius:18px;box-shadow:0 6px 0 color-mix(in srgb,var(--wood) 70%,#000)}
+.board{display:grid;gap:2px;background:color-mix(in srgb,var(--wood) 80%,#000);padding:2px;border-radius:8px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.c{width:var(--s);height:var(--s);display:grid;place-items:center;border-radius:5px;font-weight:800;font-size:calc(var(--s)*.58);line-height:1;cursor:pointer;background:linear-gradient(var(--turf2),var(--turf));box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.18)}
+.c:hover{filter:brightness(1.08)}
+.c.o{background:var(--soil);box-shadow:inset 0 2px 0 var(--soil2);cursor:default}
+.c.o:hover{filter:none}
+.c.boom{background:var(--red)}
+.c svg{width:72%;height:72%}
+.n1{color:#1f5fd1}.n2{color:#2a8a1f}.n3{color:#d12a1f}.n4{color:#5b2aa8}.n5{color:#8e2a12}.n6{color:#0f8a8a}.n7{color:#222}.n8{color:#666}
+.msg{margin-top:16px;min-height:52px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.msg b{font-size:22px}
+.help{margin-top:22px;background:var(--panel);border-radius:16px;padding:16px 20px;max-width:720px;font-size:15px}
+.help ul{margin:6px 0 0;padding-left:1.2em}
+.best{font-size:14px;margin-top:8px}
+@media(prefers-reduced-motion:no-preference){.c.o{animation:pop .18s ease-out}@keyframes pop{from{transform:scale(.7)}to{transform:none}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>原っぱ地雷さがし</h1>
+<p class="sub">草をめくって、数字を手がかりに地雷をよけよう。</p>
+<div class="bar">
+  <div class="lv" role="group" aria-label="難易度">
+    <button id="lv0" data-l="0">初級</button><button id="lv1" data-l="1">中級</button><button id="lv2" data-l="2">上級</button>
+  </div>
+  <div class="stat" title="残りの旗"><svg viewBox="0 0 24 24"><path d="M6 3v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4h11l-3 4 3 4H7z" fill="#e0302a"/></svg><span id="left">0</span></div>
+  <div class="stat" title="経過時間"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 13V9M10 3h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span id="time">0</span></div>
+  <button id="mode" class="tool" aria-pressed="false">旗モード</button>
+  <button id="face" class="tool">もう一度</button>
+</div>
+<div class="scroll"><div class="frame"><div class="board" id="board"></div></div></div>
+<div class="msg" id="msg" aria-live="polite"></div>
+<div class="best" id="best"></div>
+<div class="help">
+  <b>遊び方</b>
+  <ul>
+    <li>マスをクリック（タップ）すると開きます。最初の1マスは必ず安全です。</li>
+    <li>数字は、まわり8マスにある地雷の数です。</li>
+    <li>地雷だと思うマスには旗を立てます。右クリック、長押し、または「旗モード」でタップ。</li>
+    <li>旗の数が合っている数字をクリックすると、まわりをまとめて開けます。</li>
+    <li>地雷以外のマスを全部開けたらクリアです。</li>
+  </ul>
+</div>
+</div>
+<script>
+{
+const LV=[{r:9,c:9,m:10,name:'初級'},{r:16,c:16,m:40,name:'中級'},{r:16,c:30,m:99,name:'上級'}];
+const FLAG='<svg viewBox="0 0 24 24"><path d="M7 3v18" stroke="#3a2410" stroke-width="2.6" stroke-linecap="round"/><path d="M8 4h11l-3.5 4L19 12H8z" fill="#e0302a"/><path d="M4 21h8" stroke="#3a2410" stroke-width="2.6" stroke-linecap="round"/></svg>';
+const MINE='<svg viewBox="0 0 24 24"><g stroke="#1b1b1b" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></g><circle cx="12" cy="12" r="6.5" fill="#1b1b1b"/><circle cx="10" cy="10" r="1.8" fill="#fff"/></svg>';
+const WRONG='<svg viewBox="0 0 24 24"><path d="M7 3v18" stroke="#3a2410" stroke-width="2.6" stroke-linecap="round"/><path d="M8 4h11l-3.5 4L19 12H8z" fill="#e0302a" opacity=".5"/><path d="M4 4l16 16M20 4L4 20" stroke="#1b1b1b" stroke-width="2.6" stroke-linecap="round"/></svg>';
+const $=id=>document.getElementById(id);
+const bd=$('board');
+let g,timer=null,flagMode=false,pressT=null,longFired=false;
+
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
+
+function size(){
+  const L=LV[g.lv];
+  const avail=Math.min(window.innerWidth,1240)-Math.max(32,window.innerWidth*.08)-32;
+  const s=Math.floor(avail/L.c)-2;
+  bd.style.setProperty('--s',Math.max(L.c>16?26:30,Math.min(44,s))+'px');
+}
+
+function newGame(lv){
+  const L=LV[lv];
+  g={lv,r:L.r,c:L.c,m:L.m,mine:[],open:[],flag:[],adj:[],started:false,over:false,won:false,t:0,opened:0};
+  const n=L.r*L.c;
+  for(let i=0;i<n;i++){g.mine.push(false);g.open.push(false);g.flag.push(false);g.adj.push(0)}
+  clearInterval(timer);timer=null;
+  document.querySelectorAll('.lv button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.l===lv));
+  bd.style.gridTemplateColumns=`repeat(${L.c},var(--s))`;
+  bd.innerHTML=Array.from({length:n},(_,i)=>`<div class="c" data-i="${i}" role="button" aria-label="マス"></div>`).join('');
+  size();$('msg').textContent='';showBest();render();
+  store('ms-lv',lv);
+}
+
+function nb(i){
+  const r=Math.floor(i/g.c),c=i%g.c,out=[];
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+    if(!dr&&!dc)continue;const rr=r+dr,cc=c+dc;
+    if(rr>=0&&rr<g.r&&cc>=0&&cc<g.c)out.push(rr*g.c+cc);
+  }
+  return out;
+}
+
+function plant(safe){
+  const ban=new Set([safe,...nb(safe)]);
+  const pool=[];for(let i=0;i<g.r*g.c;i++)if(!ban.has(i))pool.push(i);
+  for(let k=0;k<g.m;k++){const j=k+Math.floor(Math.random()*(pool.length-k));[pool[k],pool[j]]=[pool[j],pool[k]];g.mine[pool[k]]=true}
+  for(let i=0;i<g.mine.length;i++)g.adj[i]=nb(i).filter(x=>g.mine[x]).length;
+  g.started=true;
+}
+function tick(){if(!timer&&g.started&&!g.over)timer=setInterval(()=>{g.t++;$('time').textContent=Math.min(g.t,999)},1000)}
+
+function reveal(i){
+  if(g.open[i]||g.flag[i])return;
+  const st=[i];
+  while(st.length){
+    const k=st.pop();if(g.open[k]||g.flag[k])continue;
+    g.open[k]=true;g.opened++;
+    if(g.mine[k]){lose(k);return}
+    if(g.adj[k]===0)st.push(...nb(k).filter(x=>!g.open[x]));
+  }
+}
+
+function act(i){
+  if(g.over)return;
+  if(!g.started)plant(i);
+  if(g.open[i]){ // chord
+    const ns=nb(i);
+    if(g.adj[i]&&ns.filter(x=>g.flag[x]).length===g.adj[i])ns.forEach(x=>{if(!g.over)reveal(x)});
+  }else reveal(i);
+  check();render();
+}
+
+function toggleFlag(i){
+  if(g.over||g.open[i])return;
+  g.flag[i]=!g.flag[i];render();
+}
+
+function lose(k){
+  g.over=true;g.boom=k;clearInterval(timer);
+  $('msg').innerHTML='<b>どかーん！</b><span>地雷を踏んでしまいました。</span><button class="tool" id="again">もう一度</button>';
+  $('again').onclick=()=>newGame(g.lv);
+}
+
+function check(){
+  if(g.over)return;
+  if(g.opened===g.r*g.c-g.m){
+    g.over=true;g.won=true;clearInterval(timer);
+    g.mine.forEach((m,i)=>{if(m)g.flag[i]=true});
+    const b=store('ms-best')||{};const prev=b[g.lv];
+    const rec=prev==null||g.t<prev;if(rec){b[g.lv]=g.t;store('ms-best',b)}
+    $('msg').innerHTML=`<b>クリア！</b><span>${LV[g.lv].name}を ${g.t} 秒で突破${rec?'。ベスト記録です':''}。</span><button class="tool" id="again">次のゲーム</button>`;
+    $('again').onclick=()=>newGame(g.lv);showBest();
+  }
+}
+
+function showBest(){
+  const b=store('ms-best')||{};
+  $('best').textContent='ベスト：'+LV.map((L,i)=>`${L.name} ${b[i]!=null?b[i]+'秒':'—'}`).join('　');
+}
+
+function render(){
+  const cells=bd.children;
+  let flags=0;
+  for(let i=0;i<cells.length;i++){
+    const el=cells[i];let cls='c',h='',lab='未開封のマス';
+    if(g.flag[i])flags++;
+    if(g.open[i]&&!g.mine[i]){cls+=' o';if(g.adj[i]){cls+=' n'+g.adj[i];h=g.adj[i]}lab=g.adj[i]?`数字${g.adj[i]}`:'空き'}
+    else if(g.over&&!g.won&&g.mine[i]&&!g.flag[i]){cls+=' o';h=MINE;if(i===g.boom)cls+=' boom';lab='地雷'}
+    else if(g.over&&!g.won&&g.flag[i]&&!g.mine[i]){cls+=' o';h=WRONG;lab='間違った旗'}
+    else if(g.flag[i]){h=FLAG;lab='旗'}
+    if(el.className!==cls)el.className=cls;
+    if(el._h!==h){el.innerHTML=h;el._h=h}
+    el.setAttribute('aria-label',lab);
+  }
+  $('left').textContent=g.m-flags;
+  $('time').textContent=Math.min(g.t,999);
+}
+
+bd.addEventListener('click',e=>{
+  const el=e.target.closest('.c');if(!el)return;
+  if(longFired){longFired=false;return}
+  const i=+el.dataset.i;
+  if(flagMode&&!g.open[i])toggleFlag(i);else{act(i);tick()}
+});
+bd.addEventListener('contextmenu',e=>{
+  const el=e.target.closest('.c');if(!el)return;e.preventDefault();
+  if(longFired)return;toggleFlag(+el.dataset.i);
+});
+bd.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse')return;
+  const el=e.target.closest('.c');if(!el)return;longFired=false;
+  pressT=setTimeout(()=>{longFired=true;toggleFlag(+el.dataset.i);navigator.vibrate?.(20)},420);
+});
+['pointerup','pointercancel','pointerleave'].forEach(t=>bd.addEventListener(t,()=>clearTimeout(pressT)));
+document.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>newGame(+b.dataset.l));
+$('face').onclick=()=>newGame(g.lv);
+$('mode').onclick=()=>{flagMode=!flagMode;$('mode').setAttribute('aria-pressed',flagMode);$('mode').textContent=flagMode?'旗モード：オン':'旗モード'};
+const ro=new ResizeObserver(()=>size());ro.observe(document.body);
+
+const saved=store('ms-lv');
+newGame(saved===0||saved===1||saved===2?saved:0);
+// open in mid-play: make the first safe move in the centre of the board
+act(Math.floor(g.r/2)*g.c+Math.floor(g.c/2));
+}
+</script>
+</body>
+</html>
